@@ -76,6 +76,11 @@ h1{margin:0;font-size:clamp(22px,4.2vh,60px);font-weight:900;letter-spacing:-.02
   background:linear-gradient(to left,var(--c),transparent);
   transition:opacity .3s,width .3s}
 .runner.moving::before{width:calc(var(--rw)*2.6);opacity:.9}
+.runner .ph{display:none;position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover}
+.runner.has-photo .ph{display:block}
+.runner.has-photo>span{display:none}
+.runner.has-photo.moving{animation:bob2 .26s ease-in-out infinite}
+@keyframes bob2{50%{transform:translateY(-8%)}}
 .runner.lead{box-shadow:0 0 0 3px #ffd166,0 0 18px #ffd166}
 .crown{display:none;position:absolute;top:-62%;left:50%;transform:translateX(-50%);
   font-style:normal;font-size:.75em}
@@ -116,9 +121,16 @@ body.open #panel{transform:none}
 #panel button:hover{background:#eef0f4}
 #panel .steps button.on{background:#111;color:#fff;border-color:#111}
 #rows{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
-.row{display:grid;grid-template-columns:14px 1fr 34px 64px 34px;gap:4px;align-items:center}
+.row{display:grid;grid-template-columns:14px 34px 1fr 34px 64px 34px;gap:4px;align-items:center}
 .row .dot{width:12px;height:12px;border-radius:50%;display:block}
 .row .sc{text-align:center}
+.phw{position:relative;width:34px;height:34px}
+.phw .ph-btn{width:34px;height:34px;padding:0!important;border-radius:50%!important;
+  background-size:cover;background-position:center;font-size:15px}
+.phw .ph-x{position:absolute;right:-4px;top:-4px;width:15px;height:15px;border-radius:50%;
+  background:#333;color:#fff;font-size:11px;line-height:15px;text-align:center;cursor:pointer;
+  font-style:normal;font-weight:700}
+.hint{margin:8px 0 0;font-size:12px;color:#666;line-height:1.5}
 .row button{padding:7px 0}
 #panel details{margin-bottom:12px}
 #panel details textarea{margin:8px 0}
@@ -165,10 +177,15 @@ body.open #panel{transform:none}
     <button id="b-reset" type="button">점수 초기화</button>
     <button id="b-export" type="button">내보내기(JSON)</button>
     <button id="b-import" type="button">불러오기</button>
+    <button id="b-photos" type="button">사진 일괄 등록</button>
+    <button id="b-photos-clear" type="button">사진 모두 지우기</button>
     <button id="b-display" type="button">디스플레이 창 열기</button>
     <button id="b-full" type="button">전체화면 (F)</button>
   </div>
+  <p class="hint">팀 사진: 각 팀 줄의 📷 버튼으로 등록 (정사각형으로 중앙 크롭).
+    "사진 일괄 등록"은 선택한 파일을 <b>파일명 순서대로</b> 1팀, 2팀… 에 배정합니다.</p>
   <input id="f-import" type="file" accept="application/json" hidden>
+  <input id="f-photo" type="file" accept="image/*" hidden>
 </aside>
 
 <script>
@@ -179,6 +196,9 @@ body.open #panel{transform:none}
   const MAX_TEAMS = 30;
   const clone = o => JSON.parse(JSON.stringify(o));
   const color = i => `hsl(${(i * 137.508) % 360} 72% 48%)`;
+
+  const PHOTO_RE = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+  const cleanPhoto = v => (typeof v === 'string' && v.length < 300000 && PHOTO_RE.test(v)) ? v : '';
 
   const defaults = () => ({
     title: '시무식 팀 대항전',
@@ -196,6 +216,7 @@ body.open #panel{transform:none}
       teams: s.teams.slice(0, MAX_TEAMS).map((t, i) => ({
         name: String(t?.name ?? `${i + 1}팀`),
         score: Math.max(0, Math.round(Number(t?.score) || 0)),
+        photo: cleanPhoto(t?.photo),
       })),
     };
   }
@@ -225,12 +246,13 @@ body.open #panel{transform:none}
       el.style.setProperty('--c', color(i));
       el.innerHTML =
         '<div class="name"><b class="rank"></b><span class="nm"></span></div>' +
-        '<div class="runner"><span>🏃</span><i class="crown">👑</i></div>' +
+        '<div class="runner"><span>🏃</span><img class="ph" alt=""><i class="crown">👑</i></div>' +
         '<div class="score"><b>0</b><small>점</small></div>';
       el._nm = el.querySelector('.nm');
       el._rank = el.querySelector('.rank');
       el._runner = el.querySelector('.runner');
       el._score = el.querySelector('.score b');
+      el._ph = el.querySelector('.ph');
       lanesEl.appendChild(el);
       return el;
     });
@@ -340,6 +362,12 @@ body.open #panel{transform:none}
       el._rank.textContent = max > 0 ? rk[i] : '-';
       el._rank.dataset.r = max > 0 && rk[i] <= 3 ? rk[i] : '';
       el._runner.classList.toggle('lead', max > 0 && rk[i] === 1);
+      const photo = t.photo || '';
+      if (el._photo !== photo) {
+        el._photo = photo;
+        if (photo) el._ph.src = photo; else el._ph.removeAttribute('src');
+        el._runner.classList.toggle('has-photo', !!photo);
+      }
 
       if (el._p !== p) {
         el._p = p;
@@ -386,6 +414,7 @@ body.open #panel{transform:none}
   /* ---------- 관리자 패널 ---------- */
   const hist = [];
   let step = 1;
+  let pickPhotos;   // 관리자 모드에서만 할당
   const rowsEl = $('#rows');
   let rowEls = [];
 
@@ -408,17 +437,22 @@ body.open #panel{transform:none}
       r.className = 'row';
       r.innerHTML =
         `<i class="dot" style="background:${color(i)}"></i>` +
+        '<span class="phw"><button class="ph-btn" type="button" title="사진 선택">📷</button>' +
+        '<b class="ph-x" title="사진 삭제" hidden>×</b></span>' +
         '<input class="nm" type="text" maxlength="20">' +
         '<button class="m" type="button">−</button>' +
         '<input class="sc" type="number" min="0">' +
         '<button class="p" type="button">＋</button>';
       const nm = r.querySelector('.nm'), sc = r.querySelector('.sc');
+      const btn = r.querySelector('.ph-btn'), x = r.querySelector('.ph-x');
+      btn.onclick = () => pickPhotos(false, i);
+      x.onclick = () => { state.teams[i].photo = ''; commit(); };
       nm.addEventListener('input', () => { state.teams[i].name = nm.value; commit(); });
       r.querySelector('.m').onclick = () => setScore(i, state.teams[i].score - step);
       r.querySelector('.p').onclick = () => setScore(i, state.teams[i].score + step);
       sc.addEventListener('change', () => setScore(i, sc.value));
       rowsEl.appendChild(r);
-      return { nm, sc };
+      return { nm, sc, btn, x };
     });
   }
 
@@ -430,7 +464,13 @@ body.open #panel{transform:none}
     set($('#p-goal'), state.goal);
     set($('#p-count'), state.teams.length);
     $('#p-sort').checked = state.sort;
-    state.teams.forEach((t, i) => { set(rowEls[i].nm, t.name); set(rowEls[i].sc, t.score); });
+    state.teams.forEach((t, i) => {
+      const r = rowEls[i];
+      set(r.nm, t.name); set(r.sc, t.score);
+      r.btn.style.backgroundImage = t.photo ? `url("${t.photo}")` : '';
+      r.btn.textContent = t.photo ? '' : '📷';
+      r.x.hidden = !t.photo;
+    });
   }
 
   function resizeTeams(n) {
@@ -466,7 +506,7 @@ body.open #panel{transform:none}
       const lines = $('#p-names').value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, MAX_TEAMS);
       if (lines.length < 2) return;
       const lenChanged = lines.length !== state.teams.length;
-      state.teams = lines.map((name, i) => ({ name, score: state.teams[i]?.score ?? 0 }));
+      state.teams = lines.map((name, i) => ({ name, score: state.teams[i]?.score ?? 0, photo: state.teams[i]?.photo ?? '' }));
       if (lenChanged) hist.length = 0;
       commit();
     };
@@ -503,6 +543,53 @@ body.open #panel{transform:none}
       rd.readAsText(f);
       e.target.value = '';
     });
+    function toPhoto(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const S = 160, c = document.createElement('canvas');
+          c.width = c.height = S;
+          const m = Math.min(img.width, img.height);
+          const sy = (img.height - m) * 0.25;   // 세로 사진은 위쪽(얼굴) 쪽으로 치우쳐 크롭
+          c.getContext('2d').drawImage(img, (img.width - m) / 2, sy, m, m, 0, 0, S, S);
+          URL.revokeObjectURL(url);
+          resolve(c.toDataURL('image/jpeg', 0.85));
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+        img.src = url;
+      });
+    }
+    let photoTarget = null;
+    pickPhotos = (multi, i) => {
+      photoTarget = multi ? null : i;
+      const f = $('#f-photo');
+      f.multiple = multi;
+      f.click();
+    };
+    $('#f-photo').addEventListener('change', async e => {
+      const files = [...e.target.files].filter(f => f.type.startsWith('image/'));
+      e.target.value = '';
+      if (!files.length) return;
+      try {
+        if (photoTarget !== null) {
+          state.teams[photoTarget].photo = await toPhoto(files[0]);
+        } else {
+          files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+          const n = Math.min(files.length, state.teams.length);
+          for (let k = 0; k < n; k++) state.teams[k].photo = await toPhoto(files[k]);
+        }
+        commit();
+      } catch {
+        alert('이미지를 읽을 수 없습니다. JPG·PNG·WebP 파일을 사용해 주세요. (아이폰 HEIC는 지원되지 않습니다)');
+      }
+    });
+    $('#b-photos').onclick = () => pickPhotos(true);
+    $('#b-photos-clear').onclick = () => {
+      if (!state.teams.some(t => t.photo) || !confirm('모든 팀의 사진을 지울까요?')) return;
+      state.teams.forEach(t => { t.photo = ''; });
+      commit();
+    };
     $('#b-display').onclick = () =>
       window.open(location.href.split('?')[0] + '?mode=display', 'scoreboard-display', 'popup,width=1280,height=720');
     $('#b-full').onclick = toggleFull;

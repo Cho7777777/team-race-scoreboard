@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>팀 대항전 점수판</title>
+<style>
+:root{
+  --nameW:clamp(110px,14vw,280px);
+  --scoreW:clamp(90px,10vw,200px);
+  --bg:#0b1220;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:#fff;overflow:hidden;
+  font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif}
+body{background:radial-gradient(120% 90% at 50% 0%,#17254a 0%,var(--bg) 60%)}
+
+#app{display:flex;flex-direction:column;height:100vh;padding:2vh 2vw;transition:margin .25s}
+body.open #app{margin-right:380px}
+
+header{flex:none;display:flex;justify-content:space-between;align-items:baseline;gap:2vw}
+h1{margin:0;font-size:clamp(22px,4.2vh,60px);font-weight:900;letter-spacing:-.02em}
+#leader{font-size:clamp(14px,2.6vh,36px);font-weight:800;color:#ffd166;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+
+#stage{flex:1;min-height:0;display:flex;flex-direction:column;margin-top:1.2vh}
+#axis{flex:none;position:relative;height:3.2vh;margin:0 var(--scoreW) 0 var(--nameW);
+  font-size:max(11px,1.6vh);color:#8fa0c0}
+#axis span{position:absolute;bottom:2px;transform:translateX(-50%)}
+#axis span:first-child{transform:none}
+#axis span:last-child{transform:translateX(-100%)}
+
+#lanes{flex:1;min-height:0;position:relative;margin:0 var(--scoreW) 0 var(--nameW);
+  --lh:50px;--rw:calc(var(--lh)*.82);--fw:calc(var(--lh)*.4)}
+.lane{position:absolute;left:0;right:0;top:0;
+  transition:transform .9s cubic-bezier(.3,.9,.3,1);
+  background:repeating-linear-gradient(to right,transparent 0,transparent calc(25% - 1px),
+    rgba(255,255,255,.28) calc(25% - 1px),rgba(255,255,255,.28) 25%),#c2502e;
+  box-shadow:inset 0 -1px 0 rgba(255,255,255,.55)}
+.lane[data-alt="1"]{background-color:#b8462a}
+.instant .lane{transition:none!important}
+.lane::after{content:"";position:absolute;right:0;top:0;bottom:0;width:var(--fw);
+  background:repeating-conic-gradient(#fff 0 25%,#1a1a1a 0 50%) 0 0/calc(var(--lh)*.4) calc(var(--lh)*.4)}
+
+.name{position:absolute;right:100%;top:0;height:100%;width:var(--nameW);
+  display:flex;align-items:center;justify-content:flex-end;gap:calc(var(--lh)*.2);
+  padding-right:calc(var(--lh)*.3);margin-right:0;
+  border-right:calc(var(--lh)*.12) solid var(--c);
+  font-size:calc(var(--lh)*.46);font-weight:800;white-space:nowrap;overflow:hidden}
+.name .nm{overflow:hidden;text-overflow:ellipsis}
+.rank{flex:none;display:grid;place-items:center;width:calc(var(--lh)*.62);height:calc(var(--lh)*.62);
+  border-radius:50%;background:#2a3550;font-size:calc(var(--lh)*.36);font-weight:800}
+.rank[data-r="1"]{background:#ffd166;color:#3a2a00}
+.rank[data-r="2"]{background:#cfd8dc;color:#222}
+.rank[data-r="3"]{background:#d98a52;color:#2a1200}
+
+.score{position:absolute;left:100%;top:0;height:100%;width:var(--scoreW);
+  display:flex;align-items:baseline;justify-content:flex-start;gap:.15em;padding-left:calc(var(--lh)*.3);
+  align-self:center;line-height:var(--lh);font-weight:900;font-size:calc(var(--lh)*.58);
+  font-variant-numeric:tabular-nums}
+.score small{font-size:.5em;font-weight:700;color:#8fa0c0}
+
+.runner{position:absolute;top:50%;z-index:2;
+  left:calc((100% - var(--rw) - var(--fw)) * var(--p,0));
+  width:var(--rw);height:var(--rw);margin-top:calc(var(--rw) / -2);
+  border-radius:50%;background:var(--c);
+  border:max(2px,calc(var(--lh)*.06)) solid #fff;
+  display:grid;place-items:center;font-size:calc(var(--rw)*.6);
+  box-shadow:0 2px 6px rgba(0,0,0,.35);
+  transition:left 1.6s cubic-bezier(.16,.84,.24,1)}
+.runner>span{display:inline-block;transform:scaleX(-1);line-height:1}
+.runner.moving>span{animation:bob .26s ease-in-out infinite}
+@keyframes bob{50%{transform:scaleX(-1) translateY(-10%) rotate(-6deg)}}
+.runner::before{content:"";position:absolute;right:55%;top:50%;height:55%;width:0;
+  transform:translateY(-50%);border-radius:99px;opacity:0;z-index:-1;
+  background:linear-gradient(to left,var(--c),transparent);
+  transition:opacity .3s,width .3s}
+.runner.moving::before{width:calc(var(--rw)*2.6);opacity:.9}
+.runner.lead{box-shadow:0 0 0 3px #ffd166,0 0 18px #ffd166}
+.crown{display:none;position:absolute;top:-62%;left:50%;transform:translateX(-50%);
+  font-style:normal;font-size:.75em}
+.runner.lead .crown{display:block}
+
+.pop{position:absolute;top:0;z-index:5;pointer-events:none;font-style:normal;font-weight:900;
+  font-size:calc(var(--lh)*.62);text-shadow:0 2px 6px rgba(0,0,0,.55);
+  animation:pop 1.2s ease-out forwards}
+.pop.up{color:#fff59d}
+.pop.down{color:#ff8a80}
+@keyframes pop{from{transform:translate(-50%,10%);opacity:0}15%{opacity:1}
+  to{transform:translate(-50%,-110%);opacity:0}}
+
+#confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50}
+#banner{position:fixed;left:50%;top:42%;z-index:60;transform:translate(-50%,-50%) scale(.6);
+  padding:.3em .8em;border-radius:.3em;background:rgba(0,0,0,.72);font-size:9vh;font-weight:900;
+  color:#ffd166;opacity:0;pointer-events:none;white-space:nowrap;
+  transition:opacity .3s,transform .4s cubic-bezier(.2,1.4,.4,1)}
+#banner.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+
+#gear{position:fixed;right:12px;bottom:12px;z-index:70;width:40px;height:40px;border-radius:50%;
+  border:0;background:#fff;color:#111;font-size:20px;cursor:pointer;opacity:.12;transition:opacity .2s}
+#gear:hover,body.open #gear{opacity:.9}
+
+#panel{position:fixed;top:0;right:0;bottom:0;width:380px;z-index:65;overflow-y:auto;
+  background:#f6f7f9;color:#111;padding:16px;transform:translateX(100%);transition:transform .25s;
+  box-shadow:-6px 0 24px rgba(0,0,0,.35);font-size:14px}
+body.open #panel{transform:none}
+#panel h2{margin:0 0 12px;font-size:17px}
+#panel label{display:block;font-size:12px;color:#555;margin-bottom:8px}
+#panel input[type=text],#panel input:not([type]),#panel input[type=number],#panel textarea{
+  width:100%;padding:7px 8px;border:1px solid #cfd3da;border-radius:6px;font:inherit;color:#111;background:#fff}
+#panel .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#panel .chk{display:flex;gap:6px;align-items:center;color:#111;font-size:13px}
+#panel .steps{display:flex;align-items:center;gap:6px;margin:10px 0;font-size:13px}
+#panel button{padding:7px 10px;border:1px solid #cfd3da;border-radius:6px;background:#fff;
+  font:inherit;cursor:pointer;color:#111}
+#panel button:hover{background:#eef0f4}
+#panel .steps button.on{background:#111;color:#fff;border-color:#111}
+#rows{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.row{display:grid;grid-template-columns:14px 1fr 34px 64px 34px;gap:4px;align-items:center}
+.row .dot{width:12px;height:12px;border-radius:50%;display:block}
+.row .sc{text-align:center}
+.row button{padding:7px 0}
+#panel details{margin-bottom:12px}
+#panel details textarea{margin:8px 0}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1 id="title"></h1>
+    <div id="leader"></div>
+  </header>
+  <div id="stage">
+    <div id="axis"></div>
+    <div id="lanes"></div>
+  </div>
+</div>
+<canvas id="confetti"></canvas>
+<div id="banner"></div>
+<button id="gear" type="button" title="관리자 패널 (A)">⚙</button>
+
+<aside id="panel">
+  <h2>관리자 패널</h2>
+  <label>제목<input id="p-title" type="text"></label>
+  <div class="two">
+    <label>골인 점수 (= 100m)<input id="p-goal" type="number" min="1"></label>
+    <label>팀 수 (2~30)<input id="p-count" type="number" min="2" max="30"></label>
+  </div>
+  <label class="chk"><input id="p-sort" type="checkbox"> 순위순으로 레인 정렬</label>
+  <div class="steps">증감 단위
+    <button type="button" data-step="1" class="on">1</button>
+    <button type="button" data-step="5">5</button>
+    <button type="button" data-step="10">10</button>
+    <button type="button" data-step="20">20</button>
+  </div>
+  <div id="rows"></div>
+  <details>
+    <summary>팀 이름 일괄 입력</summary>
+    <textarea id="p-names" rows="6" placeholder="한 줄에 한 팀씩 입력"></textarea>
+    <button id="p-names-apply" type="button">적용</button>
+  </details>
+  <div class="actions">
+    <button id="b-undo" type="button">↩ 되돌리기</button>
+    <button id="b-reset" type="button">점수 초기화</button>
+    <button id="b-export" type="button">내보내기(JSON)</button>
+    <button id="b-import" type="button">불러오기</button>
+    <button id="b-display" type="button">디스플레이 창 열기</button>
+    <button id="b-full" type="button">전체화면 (F)</button>
+  </div>
+  <input id="f-import" type="file" accept="application/json" hidden>
+</aside>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const KEY = 'team-race-scoreboard-v1';
+  const DISPLAY = new URLSearchParams(location.search).get('mode') === 'display';
+  const MAX_TEAMS = 30;
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const color = i => `hsl(${(i * 137.508) % 360} 72% 48%)`;
+
+  const defaults = () => ({
+    title: '시무식 팀 대항전',
+    goal: 100,
+    sort: false,
+    teams: Array.from({ length: 18 }, (_, i) => ({ name: `${i + 1}팀`, score: 0 })),
+  });
+  function sanitize(s) {
+    const d = defaults();
+    if (!s || !Array.isArray(s.teams) || !s.teams.length) return d;
+    return {
+      title: String(s.title ?? d.title),
+      goal: Math.max(1, Number(s.goal) || d.goal),
+      sort: !!s.sort,
+      teams: s.teams.slice(0, MAX_TEAMS).map((t, i) => ({
+        name: String(t?.name ?? `${i + 1}팀`),
+        score: Math.max(0, Math.round(Number(t?.score) || 0)),
+      })),
+    };
+  }
+  const load = () => { try { return sanitize(JSON.parse(localStorage.getItem(KEY))); } catch { return defaults(); } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+
+  let state = load();
+  let shown = null;      // 마지막으로 그린 상태 (변화 감지용)
+  let laneEls = [];
+  const lanesEl = $('#lanes');
+
+  /* ---------- 축 ---------- */
+  [0, 25, 50, 75, 100].forEach(m => {
+    const s = document.createElement('span');
+    s.style.left = m + '%';
+    s.textContent = m + 'm';
+    $('#axis').appendChild(s);
+  });
+
+  /* ---------- 레인 ---------- */
+  function buildLanes() {
+    lanesEl.textContent = '';
+    lanesEl.classList.add('instant');
+    laneEls = state.teams.map((_, i) => {
+      const el = document.createElement('div');
+      el.className = 'lane';
+      el.style.setProperty('--c', color(i));
+      el.innerHTML =
+        '<div class="name"><b class="rank"></b><span class="nm"></span></div>' +
+        '<div class="runner"><span>🏃</span><i class="crown">👑</i></div>' +
+        '<div class="score"><b>0</b><small>점</small></div>';
+      el._nm = el.querySelector('.nm');
+      el._rank = el.querySelector('.rank');
+      el._runner = el.querySelector('.runner');
+      el._score = el.querySelector('.score b');
+      lanesEl.appendChild(el);
+      return el;
+    });
+    place();
+    requestAnimationFrame(() => requestAnimationFrame(() => lanesEl.classList.remove('instant')));
+  }
+
+  function place() {
+    const n = state.teams.length;
+    if (!laneEls.length) return;
+    const lh = Math.max(18, Math.min(lanesEl.clientHeight / n, 110));
+    lanesEl.style.setProperty('--lh', lh + 'px');
+    const order = state.teams.map((_, i) => i);
+    if (state.sort) order.sort((a, b) => state.teams[b].score - state.teams[a].score || a - b);
+    order.forEach((ti, pos) => {
+      const el = laneEls[ti];
+      el.style.height = lh + 'px';
+      el.style.transform = `translateY(${pos * lh}px)`;
+      el.dataset.alt = pos % 2;
+    });
+  }
+  new ResizeObserver(place).observe(lanesEl);
+
+  /* ---------- 연출 ---------- */
+  function dash(el) {
+    const r = el._runner;
+    r.classList.add('moving');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => r.classList.remove('moving'), 1600);
+  }
+  function pop(el, p, d) {
+    if (!d) return;
+    const s = document.createElement('i');
+    s.className = 'pop ' + (d > 0 ? 'up' : 'down');
+    s.textContent = (d > 0 ? '+' : '') + d;
+    s.style.left = `calc((100% - var(--rw) - var(--fw)) * ${p} + var(--rw) / 2)`;
+    el.appendChild(s);
+    setTimeout(() => s.remove(), 1300);
+  }
+  function tween(node, to) {
+    const from = parseFloat(node.textContent) || 0;
+    const t0 = performance.now(), dur = 1200;
+    cancelAnimationFrame(node._raf);
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur);
+      node.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) node._raf = requestAnimationFrame(step);
+    };
+    node._raf = requestAnimationFrame(step);
+  }
+
+  const cv = $('#confetti'), cx = cv.getContext('2d');
+  let parts = [], raf = 0;
+  function confetti() {
+    const w = cv.width = innerWidth, h = cv.height = innerHeight;
+    for (let i = 0; i < 180; i++) {
+      parts.push({
+        x: w / 2 + (Math.random() - .5) * w * .4, y: h * .35,
+        vx: (Math.random() - .5) * 16, vy: -Math.random() * 16 - 4, g: .35,
+        s: 6 + Math.random() * 8, r: Math.random() * 6, vr: (Math.random() - .5) * .4,
+        c: `hsl(${Math.random() * 360} 90% 60%)`, life: 0,
+      });
+    }
+    if (!raf) raf = requestAnimationFrame(loop);
+  }
+  function loop() {
+    cx.clearRect(0, 0, cv.width, cv.height);
+    parts.forEach(p => {
+      p.vy += p.g; p.x += p.vx; p.y += p.vy; p.r += p.vr; p.life++;
+      cx.save(); cx.translate(p.x, p.y); cx.rotate(p.r);
+      cx.fillStyle = p.c; cx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); cx.restore();
+    });
+    parts = parts.filter(p => p.y < cv.height + 20 && p.life < 300);
+    raf = parts.length ? requestAnimationFrame(loop) : 0;
+    if (!parts.length) cx.clearRect(0, 0, cv.width, cv.height);
+  }
+  let bannerT;
+  function celebrate(name) {
+    confetti();
+    const b = $('#banner');
+    b.textContent = `🏁 ${name} 골인!`;
+    b.classList.add('show');
+    clearTimeout(bannerT);
+    bannerT = setTimeout(() => b.classList.remove('show'), 4500);
+  }
+
+  /* ---------- 렌더 ---------- */
+  const ranksOf = () => {
+    const sc = state.teams.map(t => t.score);
+    return sc.map(s => 1 + sc.filter(x => x > s).length);
+  };
+
+  function render(prev) {
+    $('#title').textContent = state.title;
+    document.title = state.title;
+    if (!prev || prev.teams.length !== state.teams.length) { buildLanes(); prev = null; }
+    else place();
+
+    const rk = ranksOf();
+    const goal = Math.max(1, state.goal);
+    const max = Math.max(...state.teams.map(t => t.score));
+
+    state.teams.forEach((t, i) => {
+      const el = laneEls[i];
+      const p = Math.min(1, t.score / goal);
+      el._nm.textContent = t.name;
+      el._rank.textContent = max > 0 ? rk[i] : '-';
+      el._rank.dataset.r = max > 0 && rk[i] <= 3 ? rk[i] : '';
+      el._runner.classList.toggle('lead', max > 0 && rk[i] === 1);
+
+      if (el._p !== p) {
+        el._p = p;
+        el._runner.style.setProperty('--p', p);
+        dash(el);
+      }
+      const before = prev ? prev.teams[i].score : null;
+      if (before === null) {
+        el._score.textContent = t.score;
+      } else if (before !== t.score) {
+        tween(el._score, t.score);
+        pop(el, p, t.score - before);
+        if (before < goal && t.score >= goal) celebrate(t.name);
+      }
+    });
+
+    const L = $('#leader');
+    if (max <= 0) {
+      L.textContent = '경기 시작 전';
+    } else {
+      const names = state.teams.filter(t => t.score === max).map(t => t.name);
+      const who = names.length > 3 ? `${names.slice(0, 3).join(', ')} 외 ${names.length - 3}팀` : names.join(', ');
+      L.textContent = `🥇 ${who} · ${max}점`;
+    }
+  }
+
+  function apply() {
+    const prev = shown;
+    shown = clone(state);
+    render(prev);
+    syncPanel();
+  }
+  function commit() { save(); apply(); }
+
+  addEventListener('storage', e => {
+    if (e.key === KEY) { state = load(); apply(); }
+  });
+
+  /* ---------- 전체화면 ---------- */
+  const toggleFull = () => document.fullscreenElement
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen?.();
+
+  /* ---------- 관리자 패널 ---------- */
+  const hist = [];
+  let step = 1;
+  const rowsEl = $('#rows');
+  let rowEls = [];
+
+  function pushHist() {
+    hist.push(state.teams.map(t => t.score));
+    if (hist.length > 200) hist.shift();
+  }
+  function setScore(i, v) {
+    v = Math.max(0, Math.round(Number(v) || 0));
+    if (v === state.teams[i].score) return;
+    pushHist();
+    state.teams[i].score = v;
+    commit();
+  }
+
+  function buildRows() {
+    rowsEl.textContent = '';
+    rowEls = state.teams.map((_, i) => {
+      const r = document.createElement('div');
+      r.className = 'row';
+      r.innerHTML =
+        `<i class="dot" style="background:${color(i)}"></i>` +
+        '<input class="nm" type="text" maxlength="20">' +
+        '<button class="m" type="button">−</button>' +
+        '<input class="sc" type="number" min="0">' +
+        '<button class="p" type="button">＋</button>';
+      const nm = r.querySelector('.nm'), sc = r.querySelector('.sc');
+      nm.addEventListener('input', () => { state.teams[i].name = nm.value; commit(); });
+      r.querySelector('.m').onclick = () => setScore(i, state.teams[i].score - step);
+      r.querySelector('.p').onclick = () => setScore(i, state.teams[i].score + step);
+      sc.addEventListener('change', () => setScore(i, sc.value));
+      rowsEl.appendChild(r);
+      return { nm, sc };
+    });
+  }
+
+  function syncPanel() {
+    if (DISPLAY) return;
+    if (rowEls.length !== state.teams.length) buildRows();
+    const set = (el, v) => { if (document.activeElement !== el) el.value = v; };
+    set($('#p-title'), state.title);
+    set($('#p-goal'), state.goal);
+    set($('#p-count'), state.teams.length);
+    $('#p-sort').checked = state.sort;
+    state.teams.forEach((t, i) => { set(rowEls[i].nm, t.name); set(rowEls[i].sc, t.score); });
+  }
+
+  function resizeTeams(n) {
+    n = Math.min(MAX_TEAMS, Math.max(2, Math.round(Number(n) || 0)));
+    const cur = state.teams.length;
+    if (n === cur) return;
+    if (n < cur && state.teams.slice(n).some(t => t.score > 0) &&
+        !confirm(`${n + 1}번 이후 팀의 점수가 사라집니다. 계속할까요?`)) { syncPanel(); return; }
+    if (n < cur) state.teams.length = n;
+    else for (let i = cur; i < n; i++) state.teams.push({ name: `${i + 1}팀`, score: 0 });
+    hist.length = 0;
+    commit();
+  }
+
+  function togglePanel() { document.body.classList.toggle('open'); }
+
+  if (DISPLAY) {
+    $('#panel').remove();
+    $('#gear').remove();
+  } else {
+    $('#gear').onclick = togglePanel;
+    $('#p-title').addEventListener('input', e => { state.title = e.target.value; commit(); });
+    $('#p-goal').addEventListener('change', e => { state.goal = Math.max(1, Number(e.target.value) || 100); commit(); });
+    $('#p-count').addEventListener('change', e => resizeTeams(e.target.value));
+    $('#p-sort').addEventListener('change', e => { state.sort = e.target.checked; commit(); });
+
+    document.querySelectorAll('.steps button').forEach(b => b.addEventListener('click', () => {
+      step = Number(b.dataset.step);
+      document.querySelectorAll('.steps button').forEach(x => x.classList.toggle('on', x === b));
+    }));
+
+    $('#p-names-apply').onclick = () => {
+      const lines = $('#p-names').value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, MAX_TEAMS);
+      if (lines.length < 2) return;
+      const lenChanged = lines.length !== state.teams.length;
+      state.teams = lines.map((name, i) => ({ name, score: state.teams[i]?.score ?? 0 }));
+      if (lenChanged) hist.length = 0;
+      commit();
+    };
+
+    $('#b-undo').onclick = () => {
+      const s = hist.pop();
+      if (!s || s.length !== state.teams.length) return;
+      s.forEach((v, i) => { state.teams[i].score = v; });
+      commit();
+    };
+    $('#b-reset').onclick = () => {
+      if (!confirm('모든 팀의 점수를 0으로 초기화할까요? (되돌리기로 복구할 수 있습니다)')) return;
+      pushHist();
+      state.teams.forEach(t => { t.score = 0; });
+      commit();
+    };
+    $('#b-export').onclick = () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `scoreboard-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+    $('#b-import').onclick = () => $('#f-import').click();
+    $('#f-import').addEventListener('change', e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        try { state = sanitize(JSON.parse(rd.result)); hist.length = 0; commit(); }
+        catch { alert('불러올 수 없는 파일입니다.'); }
+      };
+      rd.readAsText(f);
+      e.target.value = '';
+    });
+    $('#b-display').onclick = () =>
+      window.open(location.href.split('?')[0] + '?mode=display', 'scoreboard-display', 'popup,width=1280,height=720');
+    $('#b-full').onclick = toggleFull;
+  }
+
+  addEventListener('keydown', e => {
+    if (e.target.matches('input,textarea')) return;
+    if (e.key === 'f' || e.key === 'F') toggleFull();
+    if (DISPLAY) return;
+    if (e.key === 'a' || e.key === 'A') togglePanel();
+    if (e.key === 'Escape') document.body.classList.remove('open');
+  });
+
+  apply();
+})();
+</script>
+</body>
+</html>

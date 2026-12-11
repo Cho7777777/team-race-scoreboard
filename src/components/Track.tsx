@@ -76,7 +76,7 @@ export default function Track({ team, rank, pct, blind, boosting, leader, rush, 
       style={{ containerType: 'size' }}
     >
       {/* 팀 이름 */}
-      <div className="flex min-w-0 items-center gap-[3cqh]">
+      <div className="flex min-w-0 items-center gap-[14cqh]">
         <span
           className="flex shrink-0 items-center justify-center rounded-full font-black"
           style={{

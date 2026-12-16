@@ -58,7 +58,7 @@ export function makeDefault(): AppState {
   ];
   const now = Date.now();
   return {
-    title: '2027 시무식 팀 대항전',
+    title: '2027 OPENING DAY',
     goal: 100,
     sortByRank: true,
     blind: 'off',

@@ -166,7 +166,7 @@ export default function Board() {
       {/* 헤더 */}
       <header className="flex shrink-0 items-center justify-between gap-[2vw]">
         <div className="min-w-0">
-          <h1 className="neon-title truncate text-[5.4vh] leading-tight font-black tracking-tight">{state.title}</h1>
+          <h1 className="neon-title origin-bottom-left -skew-x-[10deg] truncate pr-[1vh] text-[5.4vh] leading-tight font-black tracking-tight">{state.title}</h1>
           <p className="text-[2.2vh] font-semibold text-cyan-300/80">
             🎯 목표 {state.goal}점 · 가장 먼저 결승선에 도착하라!
           </p>

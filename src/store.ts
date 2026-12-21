@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { AppState, FxInput, FxMessage, LogEntry, LogKind, Team } from './types';
+import type { AppState, FxInput, FxMessage, LogEntry, LogKind, Stopwatch, StopwatchPhase, StopwatchRecord, Team } from './types';
 
 const STATE_KEY = 'kickoff-race-state-v1';
 const FX_KEY = 'kickoff-race-fx';
@@ -65,6 +65,7 @@ export function makeDefault(): AppState {
     revealAt: 0,
     mission: false,
     missionNote: '',
+    stopwatch: defaultStopwatch(),
     logs: [{ id: 'init', at: now, kind: 'info', text: `${clock(now)} 🚦 레이스 준비 완료! 출발선에 서세요` }],
     teams: seed.map(([name, emoji, score], i) => ({
       id: uid(),
@@ -73,6 +74,34 @@ export function makeDefault(): AppState {
       color: PALETTE[i % PALETTE.length],
       score,
     })),
+  };
+}
+
+export const SW_COUNTDOWN_MS = 3000;
+const defaultStopwatch = (): Stopwatch => ({ target: 10, startedAt: 0, stoppedAt: 0, history: [] });
+const cleanTarget = (v: unknown, fallback: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.min(3599, Math.round(n * 100) / 100) : fallback;
+};
+
+function sanitizeStopwatch(raw: unknown): Stopwatch {
+  const d = defaultStopwatch();
+  if (!raw || typeof raw !== 'object') return d;
+  const o = raw as Record<string, unknown>;
+  const history: StopwatchRecord[] = Array.isArray(o.history)
+    ? o.history.slice(-20).flatMap((h: unknown): StopwatchRecord[] => {
+        const r = (h ?? {}) as Record<string, unknown>;
+        const ms = Number(r.ms);
+        if (!Number.isFinite(ms) || ms < 0) return [];
+        return [{ at: Number(r.at) || 0, ms, target: cleanTarget(r.target, d.target) }];
+      })
+    : [];
+  const startedAt = Number(o.startedAt) || 0;
+  return {
+    target: cleanTarget(o.target, d.target),
+    startedAt,
+    stoppedAt: startedAt ? Number(o.stoppedAt) || 0 : 0,
+    history,
   };
 }
 
@@ -125,6 +154,7 @@ export function sanitize(raw: unknown): AppState {
     revealAt: Number(r.revealAt) || 0,
     mission: r.mission === true,
     missionNote: typeof r.missionNote === 'string' ? r.missionNote : '',
+    stopwatch: sanitizeStopwatch(r.stopwatch),
     logs,
   };
 }
@@ -364,6 +394,46 @@ export function resetScores() {
 
 export function resetAll() {
   setState(() => makeDefault());
+}
+
+/* ---------- 스톱워치 ---------- */
+
+export function swPhase(sw: Stopwatch, now: number): StopwatchPhase {
+  if (!sw.startedAt) return 'idle';
+  if (now < sw.startedAt) return 'countdown';
+  return sw.stoppedAt ? 'stopped' : 'running';
+}
+
+/** 경과 시간(ms). 대기·카운트다운 중에는 0. */
+export const swElapsed = (sw: Stopwatch, now: number) =>
+  sw.startedAt ? Math.max(0, (sw.stoppedAt || now) - sw.startedAt) : 0;
+
+export const setSwTarget = (target: number) =>
+  setState((s) => ({ ...s, stopwatch: { ...s.stopwatch, target: cleanTarget(target, s.stopwatch.target) } }));
+
+/** 대기 상태에서만 시작한다. 3초 카운트다운 뒤 시간이 흐른다. */
+export function swStart() {
+  setState((s) =>
+    s.stopwatch.startedAt ? s : { ...s, stopwatch: { ...s.stopwatch, startedAt: Date.now() + SW_COUNTDOWN_MS, stoppedAt: 0 } },
+  );
+}
+
+/** 진행 중일 때만 멈춘다. 누른 순간의 시각을 그대로 기록한다. */
+export function swStop(at = Date.now()) {
+  setState((s) => {
+    const sw = s.stopwatch;
+    if (swPhase(sw, at) !== 'running') return s;
+    const rec: StopwatchRecord = { at, ms: at - sw.startedAt, target: sw.target };
+    return { ...s, stopwatch: { ...sw, stoppedAt: at, history: [...sw.history, rec].slice(-20) } };
+  });
+}
+
+export function swReset() {
+  setState((s) => ({ ...s, stopwatch: { ...s.stopwatch, startedAt: 0, stoppedAt: 0 } }));
+}
+
+export function swClearHistory() {
+  setState((s) => ({ ...s, stopwatch: { ...s.stopwatch, history: [] } }));
 }
 
 export function exportJson(): string {

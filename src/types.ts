@@ -33,7 +33,30 @@ export interface AppState {
   mission: boolean;
   missionNote: string;
   logs: LogEntry[];
+  stopwatch: Stopwatch;
 }
+
+export interface StopwatchRecord {
+  at: number;
+  /** 멈춘 기록(ms) */
+  ms: number;
+  /** 그때의 목표 시간(초) */
+  target: number;
+}
+
+/**
+ * 스톱워치. 시각만 저장하고 경과 시간은 각 창이 계산한다. (한 컴퓨터의 창끼리라 시계가 같다)
+ * startedAt 0 = 대기, now < startedAt = 3·2·1 카운트다운, stoppedAt 0 = 진행 중, 그 외 = 멈춤.
+ */
+export interface Stopwatch {
+  /** 목표 시간(초) */
+  target: number;
+  startedAt: number;
+  stoppedAt: number;
+  history: StopwatchRecord[];
+}
+
+export type StopwatchPhase = 'idle' | 'countdown' | 'running' | 'stopped';
 
 /** 상태가 아닌 일회성 연출 신호 */
 export type FxInput = { type: 'boost'; teamId: string } | { type: 'celebrate' };

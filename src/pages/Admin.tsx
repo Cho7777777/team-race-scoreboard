@@ -5,10 +5,13 @@ import {
   Eye,
   EyeOff,
   Flame,
+  Pause,
+  Play,
   ImagePlus,
   Plus,
   RotateCcw,
   Trash2,
+  Timer,
   Trophy,
   Upload,
   X,
@@ -16,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
+import { diffCs, fmtDiff, fmtTarget, fmtTime, useFrameNow } from '../components/StopwatchFace';
 import { useNow } from '../hooks';
 import { toAvatar } from '../image';
 import {
@@ -33,6 +37,13 @@ import {
   setMission,
   setMissionNote,
   setScore,
+  setSwTarget,
+  swClearHistory,
+  swElapsed,
+  swPhase,
+  swReset,
+  swStart,
+  swStop,
   setTeamNames,
   setTitle,
   toggleBlind,
@@ -237,6 +248,86 @@ function BulkTools() {
   );
 }
 
+const openWin = (hash: string, name: string) => window.open(`${location.href.split('#')[0]}#${hash}`, name);
+
+const PHASE_LABEL = { idle: '대기', countdown: '3·2·1 카운트다운', running: '진행 중', stopped: '멈춤' } as const;
+
+function StopwatchCard() {
+  const { stopwatch: sw } = useAppState();
+  const now = useFrameNow(sw.startedAt > 0 && !sw.stoppedAt);
+  const phase = swPhase(sw, now);
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft !== null && Number(draft) > 0) setSwTarget(Number(draft));
+    setDraft(null);
+  };
+
+  return (
+    <Card title="스톱워치 게임">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-xs text-white/50">
+          목표 시간 (초)
+          <input
+            className={`${input} mt-1 block w-32 text-base font-bold`}
+            type="number"
+            min={0.01}
+            step={0.01}
+            value={draft ?? String(sw.target)}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => e.key === 'Enter' && commit()}
+          />
+        </label>
+        <button type="button" className={btn} onClick={() => openWin('/stopwatch', 'kickoff-stopwatch')}>
+          <ExternalLink size={15} /> 대형 스크린 화면 열기
+        </button>
+        <button type="button" className={btn} onClick={() => openWin('/stopwatch/play', 'kickoff-stopwatch-play')}>
+          <ExternalLink size={15} /> 참가자 화면 열기
+        </button>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <span className="mr-2 rounded-lg bg-white/5 px-3 py-2 text-sm">
+          {PHASE_LABEL[phase]} · <b className="tabular-nums">{fmtTime(swElapsed(sw, now))}</b>초
+        </span>
+        <button type="button" className={btn} onClick={swStart} disabled={phase !== 'idle'}>
+          <Play size={15} /> 시작
+        </button>
+        <button type="button" className={btn} onClick={() => swStop()} disabled={phase !== 'running'}>
+          <Pause size={15} /> 멈춤
+        </button>
+        <button type="button" className={btn} onClick={swReset} disabled={phase === 'idle'}>
+          <RotateCcw size={15} /> 리셋
+        </button>
+      </div>
+
+      {sw.history.length > 0 && (
+        <div className="mt-4">
+          <div className="mb-1 flex items-center justify-between text-xs text-white/50">
+            <span>최근 기록 (최대 20개)</span>
+            <button type="button" className="hover:text-white" onClick={() => confirm('스톱워치 기록을 지울까요?') && swClearHistory()}>
+              기록 지우기
+            </button>
+          </div>
+          <ul className="flex flex-col gap-1 text-sm text-white/75">
+            {[...sw.history].reverse().map((h) => (
+              <li key={h.at} className="tabular-nums">
+                {new Date(h.at).toLocaleTimeString('ko-KR', { hour12: false })} · <b>{fmtTime(h.ms)}초</b> (목표{' '}
+                {fmtTarget(h.target)}초, {fmtDiff(diffCs(h.ms, h.target))})
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <p className="mt-3 text-xs text-white/40">
+        <Timer size={12} className="mr-1 inline" />
+        한 컴퓨터에서 진행합니다. 대형 스크린 화면은 확장 모니터에, 참가자 화면은 노트북에 띄우세요. 참가자가 Enter / Space 를 누르면 3·2·1 후 시작되고, 다시 누르면 멈춥니다. 참가자 화면에는 시간이 보이지 않습니다.
+      </p>
+    </Card>
+  );
+}
+
 export default function Admin() {
   const state = useAppState();
   const importRef = useRef<HTMLInputElement>(null);
@@ -349,6 +440,8 @@ export default function Admin() {
             블라인드 중에는 모든 팀의 점수가 ??? 로 가려지고 후반 30% 구간이 안개로 덮입니다. 점수는 계속 누적되며, 해제하면 3·2·1 후에 한꺼번에 공개됩니다.
           </p>
         </Card>
+
+        <StopwatchCard />
 
         <BulkTools />
 

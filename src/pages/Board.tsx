@@ -145,11 +145,8 @@ export default function Board() {
       if (gained) playCoin();
 
       if (prev.blind && !blind) {
-        if (top) {
-          announce(`🔓 공개! 1위는 ${top.name}`);
-          confettiTop();
-          playFanfare();
-        }
+        // 블라인드 해제 직후에는 [중간 1위 공개]와 같은 연출로 1위를 보여준다. (모두 0점이면 연출 없음)
+        startReveal();
         leader = top?.id ?? null;
       } else if (!blind) {
         if (prev.leader && top && top.id !== prev.leader) {
@@ -164,7 +161,7 @@ export default function Board() {
     }
 
     prevRef.current = { scores, leader, blind };
-  }, [state.teams, state.goal, blind, trigger, announce]);
+  }, [state.teams, state.goal, blind, trigger, announce, startReveal]);
 
   /* ---------- 파생 값 ---------- */
   const ranks = useMemo(() => ranksOf(state.teams), [state.teams]);

@@ -32,3 +32,8 @@ export function confettiCelebrate() {
   frame();
   confetti({ particleCount: 160, spread: 120, origin: { x: 0.5, y: 0.45 }, colors: NEON, zIndex: 200 });
 }
+
+/** 중간 1위 공개: 가운데에서 한 번만 터지는 폭죽 */
+export function confettiBurst() {
+  confetti({ particleCount: 90, spread: 80, startVelocity: 38, origin: { x: 0.5, y: 0.6 }, colors: NEON, zIndex: 200 });
+}

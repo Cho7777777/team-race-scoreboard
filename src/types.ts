@@ -59,5 +59,5 @@ export interface Stopwatch {
 export type StopwatchPhase = 'idle' | 'countdown' | 'running' | 'stopped';
 
 /** 상태가 아닌 일회성 연출 신호 */
-export type FxInput = { type: 'boost'; teamId: string } | { type: 'celebrate' };
+export type FxInput = { type: 'boost'; teamId: string } | { type: 'celebrate' } | { type: 'leader' };
 export type FxMessage = FxInput & { nonce: number };

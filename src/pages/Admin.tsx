@@ -8,6 +8,7 @@ import {
   Pause,
   Play,
   ImagePlus,
+  Medal,
   Plus,
   RotateCcw,
   Trash2,
@@ -33,6 +34,7 @@ import {
   removeTeam,
   resetAll,
   resetScores,
+  revealLeader,
   setGoal,
   setMission,
   setMissionNote,
@@ -423,6 +425,16 @@ export default function Admin() {
               <Zap size={16} /> {state.mission ? '돌발 이벤트 닫기' : '돌발 이벤트 배너 띄우기'}
             </button>
 
+            <button
+              type="button"
+              className={`${btn} border-sky-400/60 text-sky-300`}
+              onClick={revealLeader}
+              disabled={state.blind !== 'off' || !state.teams.some((t) => t.score > 0)}
+              title={state.blind !== 'off' ? '블라인드 중에는 1위를 공개할 수 없습니다' : undefined}
+            >
+              <Medal size={16} /> 중간 1위 공개
+            </button>
+
             <button type="button" className={`${btn} border-amber-400/60 text-amber-300`} onClick={celebrate}>
               <Trophy size={16} /> 최종 우승 세리머니 폭죽
             </button>
@@ -438,6 +450,7 @@ export default function Admin() {
           </label>
           <p className="mt-3 text-xs text-white/40">
             블라인드 중에는 모든 팀의 점수가 ??? 로 가려지고 후반 30% 구간이 안개로 덮입니다. 점수는 계속 누적되며, 해제하면 3·2·1 후에 한꺼번에 공개됩니다.
+            [중간 1위 공개]는 지금 1위 팀(동점이면 공동 1위)을 4.5초 동안 띄웁니다. 블라인드 중에는 누를 수 없습니다.
           </p>
         </Card>
 

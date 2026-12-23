@@ -1,12 +1,13 @@
 import { Crown, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { audioRunning, isMuted, playCoin, playFanfare, playRise, playSiren, setMuted, unlockAudio } from '../audio';
-import { Celebration, Countdown, LeadBanner, MissionOverlay } from '../components/Overlays';
+import { audioRunning, isMuted, playCoin, playFanfare, playJingle, playRise, playSiren, setMuted, unlockAudio } from '../audio';
+import { Celebration, Countdown, LeadBanner, LeaderReveal, MissionOverlay } from '../components/Overlays';
 import Ticker from '../components/Ticker';
 import Track from '../components/Track';
-import { confettiCelebrate, confettiTop } from '../fx';
+import { confettiBurst, confettiCelebrate, confettiTop } from '../fx';
 import { useNow } from '../hooks';
-import { leaderOf, onFx, ranksOf, setMission, useAppState } from '../store';
+import { getState, leaderOf, onFx, ranksOf, setMission, useAppState } from '../store';
+import type { Team } from '../types';
 
 const BLIND_CLAMP = 0.7;
 
@@ -80,6 +81,19 @@ export default function Board() {
     celebrateTimer.current = setTimeout(() => setCelebrating(false), 7000);
   }, []);
 
+  const [reveal, setReveal] = useState<{ id: number; teams: Team[]; score: number } | null>(null);
+  const revealTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const startReveal = useCallback(() => {
+    const teams = getState().teams;
+    const top = Math.max(0, ...teams.map((t) => t.score));
+    if (top <= 0) return; // 모두 0점이면 공개할 1위가 없다
+    setReveal({ id: Date.now(), teams: teams.filter((t) => t.score === top), score: top });
+    confettiBurst();
+    playJingle();
+    clearTimeout(revealTimer.current);
+    revealTimer.current = setTimeout(() => setReveal(null), 4500);
+  }, []);
+
   // 운영자 패널에서 보낸 일회성 연출 신호
   useEffect(
     () =>
@@ -87,11 +101,13 @@ export default function Board() {
         if (msg.type === 'boost') {
           trigger(msg.teamId);
           playRise();
+        } else if (msg.type === 'leader') {
+          startReveal();
         } else {
           startCelebrate();
         }
       }),
-    [trigger, startCelebrate],
+    [trigger, startCelebrate, startReveal],
   );
 
   useEffect(() => {
@@ -229,6 +245,7 @@ export default function Board() {
       <LeadBanner banner={banner} />
       <Countdown n={countdown} />
       <MissionOverlay open={state.mission} note={state.missionNote} onClose={() => setMission(false)} />
+      <LeaderReveal reveal={celebrating ? null : reveal} />
       <Celebration show={celebrating} winner={winner?.name ?? null} color={winner?.color ?? '#FFD166'} />
     </div>
   );

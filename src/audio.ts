@@ -87,6 +87,14 @@ export function playFanfare() {
   [523, 659, 784, 1047].forEach((f) => tone(f, t + 1.05, 1.1, 'triangle', 0.08));
 }
 
+/** 중간 1위 공개: 짧은 4음 징글 (팡파르보다 가볍게) */
+export function playJingle() {
+  if (!ready() || !ctx) return;
+  const t = ctx.currentTime;
+  [659, 784, 988].forEach((f, i) => tone(f, t + i * 0.12, 0.16, 'triangle', 0.1));
+  tone(1319, t + 0.36, 0.5, 'triangle', 0.1);
+}
+
 /** 돌발 이벤트 사이렌 */
 export function playSiren() {
   if (!ready() || !ctx) return;

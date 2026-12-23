@@ -386,6 +386,12 @@ export function celebrate() {
   sendFx({ type: 'celebrate' });
 }
 
+/** 중간 점수 공개: 지금 1위 팀을 전광판에 잠깐 띄운다. (세리머니보다 가벼운 연출) */
+export function revealLeader() {
+  setState((s) => withLog(s, 'info', '🥇 현재 1위 공개!'));
+  sendFx({ type: 'leader' });
+}
+
 export function resetScores() {
   setState((s) =>
     withLog({ ...s, teams: s.teams.map((t) => ({ ...t, score: 0 })), blind: 'off', mission: false }, 'info', '♻️ 점수 초기화'),

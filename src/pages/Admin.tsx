@@ -336,6 +336,8 @@ export default function Admin() {
 
   const now = useNow(state.blind === 'revealing' ? state.revealAt + 500 : 0);
   const counting = state.blind === 'revealing' && now < state.revealAt;
+  /** 지금 점수가 가려져 있는가 (블라인드 ON 또는 해제 카운트다운 중). 해제가 끝나면 blind 는 'revealing' 으로 남는다. */
+  const hidden = state.blind === 'on' || counting;
 
   const openBoard = () => window.open(`${location.href.split('#')[0]}#/`, 'kickoff-board');
 
@@ -429,8 +431,14 @@ export default function Admin() {
               type="button"
               className={`${btn} border-sky-400/60 text-sky-300`}
               onClick={revealLeader}
-              disabled={state.blind !== 'off' || !state.teams.some((t) => t.score > 0)}
-              title={state.blind !== 'off' ? '블라인드 중에는 1위를 공개할 수 없습니다' : undefined}
+              disabled={hidden || !state.teams.some((t) => t.score > 0)}
+              title={
+                hidden
+                  ? '블라인드 중에는 1위를 공개할 수 없습니다'
+                  : !state.teams.some((t) => t.score > 0)
+                    ? '모든 팀이 0점이라 공개할 1위가 없습니다'
+                    : undefined
+              }
             >
               <Medal size={16} /> 중간 1위 공개
             </button>
